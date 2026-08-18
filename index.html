@@ -1,0 +1,818 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>水豚与小麦值 · Capybara &amp; Wheat</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  html,body{width:100%;height:100%;overflow:hidden;background:#12202b;
+    font-family:"PingFang SC","Microsoft YaHei","Hiragino Sans GB","Segoe UI",system-ui,sans-serif;
+    color:#3a2a1c;user-select:none}
+  #wrap{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+  #stage{position:relative;box-shadow:0 24px 60px rgba(0,0,0,.55);border-radius:18px;overflow:hidden;background:#bfe6f5}
+  canvas{display:block;width:100%;height:100%}
+
+  .layer{position:absolute;inset:0;display:none;align-items:center;justify-content:center;
+    padding:4% 5%;text-align:center}
+  .layer.on{display:flex}
+  .panel{background:rgba(255,252,244,.94);border-radius:22px;padding:26px 30px;max-width:88%;
+    box-shadow:0 12px 34px rgba(0,0,0,.22);border:3px solid #e6d3ae}
+  h1{font-size:clamp(22px,4.4vmin,42px);letter-spacing:1px;color:#7a4a1d;margin-bottom:6px}
+  h2{font-size:clamp(18px,3.4vmin,30px);color:#7a4a1d;margin-bottom:10px}
+  .sub{font-size:clamp(12px,2vmin,17px);color:#8a7458;line-height:1.7;margin-bottom:14px}
+  .tag{display:inline-block;background:#f6e3b8;border-radius:999px;padding:4px 14px;margin:3px;
+    font-size:clamp(11px,1.8vmin,15px);color:#7a5320;border:1px solid #e0c68d}
+  button{font-family:inherit;cursor:pointer;border:none;border-radius:999px;
+    background:linear-gradient(180deg,#ffb765,#f28f36);color:#fff;font-weight:700;
+    padding:12px 30px;font-size:clamp(14px,2.3vmin,20px);margin:6px 5px;
+    box-shadow:0 5px 0 #c96f1d, 0 8px 18px rgba(0,0,0,.22);transition:transform .07s, box-shadow .07s}
+  button:active{transform:translateY(4px);box-shadow:0 1px 0 #c96f1d}
+  button.ghost{background:linear-gradient(180deg,#e9ded0,#cdbda8);color:#5d4a34;box-shadow:0 5px 0 #a5947e}
+  button.ghost:active{box-shadow:0 1px 0 #a5947e}
+  button:disabled{filter:grayscale(.75);opacity:.62;cursor:not-allowed}
+
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:11px;margin-top:8px;
+    max-height:52vh;overflow-y:auto;padding:4px}
+  .card{background:#fff;border:2px solid #e8d9bd;border-radius:15px;padding:11px 9px;cursor:pointer;
+    transition:transform .12s, box-shadow .12s;position:relative;text-align:center}
+  .card:hover:not(.locked){transform:translateY(-4px);box-shadow:0 9px 20px rgba(0,0,0,.16);border-color:#f2a83f}
+  .card.locked{opacity:.55;cursor:not-allowed;filter:grayscale(.55)}
+  .flag{height:26px;border-radius:5px;margin-bottom:7px;border:1px solid rgba(0,0,0,.16);overflow:hidden;display:flex}
+  .flag i{flex:1;display:block}
+  .cname{font-weight:700;font-size:15px;color:#5f4324}
+  .cen{font-size:11px;color:#a0866a;margin-bottom:5px}
+  .cost{font-size:12px;color:#c07a1e;font-weight:700}
+  .stamp{position:absolute;top:4px;right:6px;font-size:17px}
+
+  #hud{position:absolute;top:0;left:0;right:0;display:none;justify-content:space-between;
+    padding:12px 16px;padding-right:112px;pointer-events:none;font-weight:700}
+  #hud.on{display:flex}
+  .chip{background:rgba(255,255,255,.86);border-radius:999px;padding:6px 15px;
+    font-size:clamp(12px,2vmin,18px);color:#6b4a22;box-shadow:0 3px 10px rgba(0,0,0,.13)}
+
+  #touch{position:absolute;bottom:0;left:0;right:0;display:none;justify-content:space-between;
+    padding:14px 18px;pointer-events:none}
+  #touch.on{display:flex}
+  .tbtn{pointer-events:auto;width:19vmin;height:19vmin;max-width:96px;max-height:96px;border-radius:50%;
+    background:rgba(255,255,255,.42);border:3px solid rgba(255,255,255,.72);
+    display:flex;align-items:center;justify-content:center;font-size:6vmin;color:#5d4326;font-weight:700}
+  .tbtn:active{background:rgba(255,255,255,.72)}
+  .tleft{display:flex;gap:13px}
+  #mute{position:absolute;top:10px;right:12px;background:rgba(255,255,255,.8);border-radius:50%;
+    width:38px;height:38px;font-size:19px;line-height:38px;text-align:center;cursor:pointer;z-index:5;
+    box-shadow:0 3px 9px rgba(0,0,0,.14)}
+  #lang{position:absolute;top:10px;right:58px;background:rgba(255,255,255,.8);border-radius:999px;
+    height:38px;padding:0 13px;font-size:13px;font-weight:700;line-height:38px;text-align:center;
+    cursor:pointer;z-index:5;color:#6b4a22;box-shadow:0 3px 9px rgba(0,0,0,.14)}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="stage">
+    <canvas id="cv"></canvas>
+    <div id="mute" title="Sound">🔊</div>
+    <div id="lang">EN</div>
+
+    <div id="hud">
+      <div class="chip"><span id="hLabel">🌾</span> <span id="hScore">0</span></div>
+      <div class="chip" id="hCombo" style="opacity:0"></div>
+      <div class="chip">⏱ <span id="hTime">60</span>s</div>
+    </div>
+
+    <div id="touch">
+      <div class="tleft">
+        <div class="tbtn" data-k="left">◀</div>
+        <div class="tbtn" data-k="right">▶</div>
+      </div>
+      <div class="tbtn" data-k="jump">▲</div>
+    </div>
+
+    <!-- MENU -->
+    <div class="layer on" id="lMenu">
+      <div class="panel">
+        <h1 id="mTitle"></h1>
+        <div class="sub" id="mIntro"></div>
+        <div id="mTags"></div>
+        <div class="sub" style="margin-top:12px" id="mCtrl"></div>
+        <div class="sub" style="margin-top:-4px" id="mStats"></div>
+        <button id="bStart"></button>
+        <button class="ghost" id="bTravelMenu"></button>
+      </div>
+    </div>
+
+    <!-- GAME OVER -->
+    <div class="layer" id="lOver">
+      <div class="panel">
+        <h2 id="oTitle"></h2>
+        <div class="sub">
+          <span id="oScoreLine"></span><br>
+          <span id="oBestMsg" style="color:#d4881f;font-weight:700"></span>
+        </div>
+        <div class="sub" id="oBankLine"></div>
+        <div class="sub" id="oHint"></div>
+        <button id="bRetry"></button>
+        <button class="ghost" id="bToTravel"></button>
+        <button class="ghost" id="bHome"></button>
+      </div>
+    </div>
+
+    <!-- TRAVEL -->
+    <div class="layer" id="lTravel">
+      <div class="panel" style="max-width:94%">
+        <h2 id="tTitle"></h2>
+        <div class="sub" id="tBank"></div>
+        <div class="grid" id="tGrid"></div>
+        <button class="ghost" id="bBack"></button>
+      </div>
+    </div>
+
+    <!-- POSTCARD -->
+    <div class="layer" id="lCard" style="align-items:flex-end">
+      <div class="panel" style="margin-bottom:3%">
+        <h2 id="pTitle"></h2>
+        <div class="sub" id="pText"></div>
+        <button id="bCardBack"></button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+// ============================================================ setup
+const W = 960, H = 540;
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const stage = document.getElementById('stage');
+
+function fit(){
+  const pad = 16;
+  const aw = window.innerWidth - pad, ah = window.innerHeight - pad;
+  const s = Math.min(aw / W, ah / H);
+  stage.style.width  = Math.round(W * s) + 'px';
+  stage.style.height = Math.round(H * s) + 'px';
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.imageSmoothingEnabled = true;
+}
+window.addEventListener('resize', fit);
+
+// ============================================================ storage
+const SK = {bank:'capy_bank', best:'capy_best', trips:'capy_trips'};
+function load(k, d){ try{ const v = localStorage.getItem(k); return v===null? d : JSON.parse(v);}catch(e){return d;} }
+function save(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
+let bank  = load(SK.bank, 0);
+let best  = load(SK.best, 0);
+let trips = load(SK.trips, []);
+
+const UNLOCK = 100;          // 解锁旅行社所需小麦值 / wheat needed to unlock travel
+const RUN_TIME = 60;         // 每局秒数 / seconds per run
+
+// ============================================================ i18n
+let lang = load('capy_lang',
+  (typeof navigator !== 'undefined' && (navigator.language || '').toLowerCase().indexOf('zh') === 0) ? 'zh' : 'en');
+const L = {
+  zh: {
+    title:'🌾 水豚与小麦值 🌾',
+    intro:'操控一只卡通水豚，四处收集 <b>小麦值</b>。<br>攒够 <b>{n}</b> 小麦值，就能带上你的<b>猫女友</b>去挑选旅行国家！',
+    tags:['🌾 小麦 +3','✨ 金穗 +10','🌶️ 辣椒 -5','🍊 柚子 +5秒'],
+    ctrl:'<b>← →</b> 或 <b>A D</b> 移动 &nbsp;·&nbsp; <b>空格 / ↑</b> 跳跃 &nbsp;·&nbsp; 手机可用屏幕按钮',
+    stats:'🏦 存款：<b>{bank}</b> 小麦值 &nbsp;|&nbsp; 🏆 最高单局：<b>{best}</b>',
+    start:'开始游戏', travelBtn:'✈️ 旅行社', travelLocked:'✈️ 旅行社（还差 {n}）',
+    hudScore:'🌾 小麦值', combo:'🔥 连击 {c}  x{m}',
+    overTitle:'时间到！', overTitleWin:'时间到！可以去旅行啦 🎉',
+    overScore:'本局收集：<b>{n}</b> 小麦值', newBest:'🏆 新纪录！',
+    overBank:'🏦 存款总计：<b>{n}</b> 小麦值',
+    hintWin:'你的存款已经够带猫女友出发了 ✈️', hintNeed:'还需要 {n} 小麦值才能解锁旅行社',
+    retry:'再来一局', toTravel:'✈️ 去旅行社', home:'🏠 主菜单',
+    travelTitle:'✈️ 和猫女友一起挑个国家吧', bankLine:'🏦 存款：{n} 小麦值',
+    back:'返回', shortBy:'（还差 {n}）', spent:'花费 {c} 小麦值 · 剩余 {b}',
+    cardBack:'回到旅行社', plus5:'+5秒', sound:'音效开关'
+  },
+  en: {
+    title:'🌾 Capybara &amp; Wheat 🌾',
+    intro:'Steer a cartoon capybara around and collect <b>Wheat Points</b>.<br>Bank <b>{n}</b> of them and you can take your <b>cat girlfriend</b> on holiday!',
+    tags:['🌾 Wheat +3','✨ Golden ear +10','🌶️ Chilli −5','🍊 Yuzu +5s'],
+    ctrl:'<b>← →</b> or <b>A D</b> to move &nbsp;·&nbsp; <b>Space / ↑</b> to jump &nbsp;·&nbsp; on-screen buttons on mobile',
+    stats:'🏦 Bank: <b>{bank}</b> pts &nbsp;|&nbsp; 🏆 Best run: <b>{best}</b>',
+    start:'Start Game', travelBtn:'✈️ Travel Agency', travelLocked:'✈️ Travel Agency ({n} more)',
+    hudScore:'🌾 Wheat', combo:'🔥 Combo {c}  x{m}',
+    overTitle:"Time's up!", overTitleWin:"Time's up! Holiday unlocked 🎉",
+    overScore:'This run: <b>{n}</b> wheat points', newBest:'🏆 New record!',
+    overBank:'🏦 Total bank: <b>{n}</b> pts',
+    hintWin:'You can afford to take your cat girlfriend away ✈️',
+    hintNeed:'{n} more wheat points to unlock the travel agency',
+    retry:'Play Again', toTravel:'✈️ Travel Agency', home:'🏠 Main Menu',
+    travelTitle:'✈️ Pick a country with your cat girlfriend', bankLine:'🏦 Bank: {n} wheat points',
+    back:'Back', shortBy:' ({n} more)', spent:'Spent {c} pts · {b} left',
+    cardBack:'Back to agency', plus5:'+5s', sound:'Sound on/off'
+  }
+};
+function t(key, vars){
+  let s = L[lang][key];
+  if (vars) for (const k in vars) s = s.split('{'+k+'}').join(vars[k]);
+  return s;
+}
+const $ = id => document.getElementById(id);
+
+// ============================================================ audio
+let actx = null, muted = load('capy_mute', false);
+const muteEl = document.getElementById('mute');
+muteEl.textContent = muted ? '🔇' : '🔊';
+muteEl.onclick = () => { muted = !muted; muteEl.textContent = muted?'🔇':'🔊'; save('capy_mute', muted); };
+function beep(freq, dur, type, vol){
+  if (muted) return;
+  try{
+    if(!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = type || 'sine'; o.frequency.value = freq;
+    g.gain.setValueAtTime(vol || .13, actx.currentTime);
+    g.gain.exponentialRampToValueAtTime(.0001, actx.currentTime + dur);
+    o.connect(g); g.connect(actx.destination);
+    o.start(); o.stop(actx.currentTime + dur);
+  }catch(e){}
+}
+function chord(list){ list.forEach((f,i)=> setTimeout(()=>beep(f,.16,'triangle',.11), i*80)); }
+
+// ============================================================ helpers
+const rand  = (a,b)=> a + Math.random()*(b-a);
+const clamp = (v,a,b)=> v<a?a:(v>b?b:v);
+function rr(x,y,w,h,r){
+  ctx.beginPath();
+  ctx.moveTo(x+r,y); ctx.lineTo(x+w-r,y); ctx.quadraticCurveTo(x+w,y,x+w,y+r);
+  ctx.lineTo(x+w,y+h-r); ctx.quadraticCurveTo(x+w,y+h,x+w-r,y+h);
+  ctx.lineTo(x+r,y+h); ctx.quadraticCurveTo(x,y+h,x,y+h-r);
+  ctx.lineTo(x,y+r); ctx.quadraticCurveTo(x,y,x+r,y); ctx.closePath();
+}
+function ell(x,y,rx,ry,rot){ ctx.beginPath(); ctx.ellipse(x,y,rx,ry,rot||0,0,Math.PI*2); ctx.closePath(); }
+
+// ============================================================ characters
+function drawCapy(x, y, s, face, walk, blink, opts){
+  opts = opts || {};
+  ctx.save();
+  ctx.translate(x, y); ctx.scale(s*(face||1), s);
+
+  // shadow
+  ctx.fillStyle = 'rgba(0,0,0,.16)'; ell(0, 2, 56, 10); ctx.fill();
+
+  const legSw = Math.sin(walk) * 8, legSw2 = Math.sin(walk + Math.PI) * 8;
+  ctx.fillStyle = '#8a5c2c';
+  rr(-34 + legSw2, -22, 17, 24, 7); ctx.fill();
+  rr( 20 + legSw,  -22, 17, 24, 7); ctx.fill();
+
+  // body
+  const g = ctx.createLinearGradient(0,-72,0,-6);
+  g.addColorStop(0,'#b9803f'); g.addColorStop(1,'#96632d');
+  ctx.fillStyle = g; ell(0,-40, 54, 34); ctx.fill();
+  ctx.fillStyle = 'rgba(226,190,140,.55)'; ell(-4,-28, 40, 20); ctx.fill();
+
+  // front legs
+  ctx.fillStyle = '#a06e35';
+  rr(-24 + legSw, -20, 17, 22, 7); ctx.fill();
+  rr( 12 + legSw2,-20, 17, 22, 7); ctx.fill();
+
+  // head
+  ctx.fillStyle = '#b07a3b'; ell(45,-58, 30, 25); ctx.fill();
+  ctx.fillStyle = '#a06e35'; ell(60,-49, 20, 16); ctx.fill();       // snout
+  ctx.fillStyle = '#8a5c2c'; ell(24,-76, 9, 8); ctx.fill();          // ear
+  ctx.fillStyle = '#4a3116'; ell(72,-47, 6, 4.5); ctx.fill();        // nose
+
+  // eye
+  ctx.fillStyle = '#3a2612';
+  if (blink) { ctx.save(); ctx.lineWidth = 2.4; ctx.strokeStyle='#3a2612';
+    ctx.beginPath(); ctx.moveTo(48,-64); ctx.lineTo(58,-64); ctx.stroke(); ctx.restore(); }
+  else { ell(53,-65, 4.2, 4.6); ctx.fill();
+    ctx.fillStyle='#fff'; ell(54.4,-66.6, 1.5, 1.6); ctx.fill(); }
+
+  // mouth
+  ctx.strokeStyle = '#6d4a22'; ctx.lineWidth = 2; ctx.lineCap='round';
+  ctx.beginPath(); ctx.arc(64,-44, 6, .2, 1.15); ctx.stroke();
+  // blush
+  ctx.fillStyle = 'rgba(240,140,120,.34)'; ell(38,-50, 8, 5); ctx.fill();
+
+  if (opts.yuzu){ // 头顶柚子
+    ctx.fillStyle='#f6a723'; ell(38,-84, 11, 10); ctx.fill();
+    ctx.fillStyle='#5aa544'; ell(44,-92, 6, 3, -.5); ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawCat(x, y, s, face, blink){
+  ctx.save();
+  ctx.translate(x, y); ctx.scale(s*(face||1), s);
+  ctx.fillStyle='rgba(0,0,0,.15)'; ell(0,2, 30, 6); ctx.fill();
+
+  // tail
+  ctx.strokeStyle='#f3ece2'; ctx.lineWidth=8; ctx.lineCap='round';
+  ctx.beginPath(); ctx.moveTo(-20,-16); ctx.quadraticCurveTo(-42,-24,-36,-48); ctx.stroke();
+
+  ctx.fillStyle='#fbf6ef'; ell(0,-24, 24, 24); ctx.fill();     // body
+  ctx.fillStyle='#fff'; ell(0,-56, 22, 20); ctx.fill();        // head
+
+  // ears
+  ctx.fillStyle='#fff';
+  ctx.beginPath(); ctx.moveTo(-19,-68); ctx.lineTo(-11,-86); ctx.lineTo(-3,-70); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo( 3,-70); ctx.lineTo( 12,-86); ctx.lineTo(19,-67); ctx.closePath(); ctx.fill();
+  ctx.fillStyle='#ffc0cb';
+  ctx.beginPath(); ctx.moveTo(-16,-70); ctx.lineTo(-11,-81); ctx.lineTo(-6,-71); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo( 6,-70); ctx.lineTo( 11,-81); ctx.lineTo(16,-70); ctx.closePath(); ctx.fill();
+
+  // bow
+  ctx.fillStyle='#ff6f91';
+  ctx.beginPath(); ctx.moveTo(16,-74); ctx.lineTo(28,-82); ctx.lineTo(28,-66); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(16,-74); ctx.lineTo(6,-82); ctx.lineTo(6,-66); ctx.closePath(); ctx.fill();
+  ctx.fillStyle='#ff4d78'; ell(16,-74, 4, 4); ctx.fill();
+
+  // face
+  ctx.fillStyle='#2f2a26';
+  if(blink){ ctx.lineWidth=2; ctx.strokeStyle='#2f2a26';
+    ctx.beginPath(); ctx.moveTo(-11,-58); ctx.lineTo(-3,-58); ctx.moveTo(4,-58); ctx.lineTo(12,-58); ctx.stroke(); }
+  else{ ell(-7,-58, 3.6, 4.2); ctx.fill(); ell(8,-58, 3.6, 4.2); ctx.fill();
+    ctx.fillStyle='#fff'; ell(-5.8,-59.4,1.3,1.4); ctx.fill(); ell(9.2,-59.4,1.3,1.4); ctx.fill(); }
+  ctx.fillStyle='#ff9aa8'; ell(0.5,-51, 3, 2.2); ctx.fill();
+  ctx.strokeStyle='#2f2a26'; ctx.lineWidth=1.4;
+  ctx.beginPath(); ctx.arc(-3,-48,4,.15,1.4); ctx.arc(4,-48,4,1.75,3); ctx.stroke();
+  ctx.strokeStyle='rgba(120,110,100,.75)'; ctx.lineWidth=1.2;
+  [[-14,-52,-30,-56],[-14,-49,-30,-46],[14,-52,30,-56],[14,-49,30,-46]].forEach(w=>{
+    ctx.beginPath(); ctx.moveTo(w[0],w[1]); ctx.lineTo(w[2],w[3]); ctx.stroke(); });
+  ctx.fillStyle='rgba(255,150,160,.35)'; ell(-15,-52,6,4); ctx.fill(); ell(16,-52,6,4); ctx.fill();
+  ctx.restore();
+}
+
+// ============================================================ items
+function drawWheat(x,y,r,golden){
+  ctx.save(); ctx.translate(x,y); ctx.rotate(r);
+  ctx.strokeStyle = golden ? '#e8a417' : '#c9962f'; ctx.lineWidth=3; ctx.lineCap='round';
+  ctx.beginPath(); ctx.moveTo(0,16); ctx.lineTo(0,-6); ctx.stroke();
+  ctx.fillStyle = golden ? '#ffd34d' : '#e3b74e';
+  for(let i=0;i<4;i++){ const yy = -16 + i*8;
+    ell(-6, yy, 5, 3.4, -0.6); ctx.fill();
+    ell( 6, yy, 5, 3.4,  0.6); ctx.fill(); }
+  ell(0,-22, 4.5, 7); ctx.fill();
+  if(golden){ ctx.fillStyle='rgba(255,255,255,.85)';
+    [[-13,-18],[13,-10],[0,-30]].forEach(p=>{ ell(p[0],p[1],2.6,2.6); ctx.fill(); }); }
+  ctx.restore();
+}
+function drawChili(x,y,r){
+  ctx.save(); ctx.translate(x,y); ctx.rotate(r);
+  ctx.fillStyle='#e03b2f';
+  ctx.beginPath(); ctx.moveTo(0,-12); ctx.quadraticCurveTo(13,-2,6,16);
+  ctx.quadraticCurveTo(0,20,-5,16); ctx.quadraticCurveTo(-6,0,0,-12); ctx.fill();
+  ctx.fillStyle='#3f9f3f'; ell(0,-14, 6, 4); ctx.fill();
+  ctx.strokeStyle='#2e7d32'; ctx.lineWidth=2.4; ctx.lineCap='round';
+  ctx.beginPath(); ctx.moveTo(0,-15); ctx.lineTo(5,-22); ctx.stroke();
+  ctx.restore();
+}
+function drawYuzu(x,y,r){
+  ctx.save(); ctx.translate(x,y); ctx.rotate(r);
+  ctx.fillStyle='#f9a825'; ell(0,0, 13, 12); ctx.fill();
+  ctx.fillStyle='rgba(255,255,255,.42)'; ell(-4,-4, 4.5, 3.4); ctx.fill();
+  ctx.fillStyle='#4caf50'; ell(6,-12, 7, 3.4, -.5); ctx.fill();
+  ctx.restore();
+}
+
+// ============================================================ scenery
+let cloudSeed = [];
+for(let i=0;i<7;i++) cloudSeed.push({x:rand(0,W), y:rand(28,150), s:rand(.55,1.25), v:rand(4,13)});
+
+function drawSky(t, tint){
+  const g = ctx.createLinearGradient(0,0,0,H);
+  if(tint === 'night'){ g.addColorStop(0,'#132a4d'); g.addColorStop(1,'#3d5a7d'); }
+  else if(tint === 'dusk'){ g.addColorStop(0,'#f9a86b'); g.addColorStop(.55,'#f6cf9a'); g.addColorStop(1,'#f7e6c4'); }
+  else { g.addColorStop(0,'#87cdf0'); g.addColorStop(.62,'#bfe6f5'); g.addColorStop(1,'#e6f6fb'); }
+  ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+}
+function drawClouds(t){
+  ctx.fillStyle='rgba(255,255,255,.85)';
+  cloudSeed.forEach(c=>{
+    const x = (c.x + t*c.v) % (W+220) - 110;
+    ctx.save(); ctx.translate(x, c.y); ctx.scale(c.s,c.s);
+    ell(0,0,34,20); ctx.fill(); ell(28,4,26,16); ctx.fill(); ell(-27,5,23,14); ctx.fill();
+    ctx.restore();
+  });
+}
+function drawHills(){
+  ctx.fillStyle='#8fc98a'; ctx.beginPath(); ctx.moveTo(0,H-150);
+  for(let x=0;x<=W;x+=40) ctx.lineTo(x, H-150 - Math.sin(x*.006)*34 - Math.cos(x*.011)*17);
+  ctx.lineTo(W,H); ctx.lineTo(0,H); ctx.fill();
+  ctx.fillStyle='#79b673'; ctx.beginPath(); ctx.moveTo(0,H-108);
+  for(let x=0;x<=W;x+=40) ctx.lineTo(x, H-108 - Math.sin(x*.009+2)*22);
+  ctx.lineTo(W,H); ctx.lineTo(0,H); ctx.fill();
+}
+const GROUND = H - 78;
+function drawGround(){
+  ctx.fillStyle='#6aa85f'; ctx.fillRect(0, GROUND, W, H-GROUND);
+  ctx.fillStyle='#5b9450'; ctx.fillRect(0, GROUND, W, 9);
+  ctx.strokeStyle='rgba(255,255,255,.18)'; ctx.lineWidth=2;
+  for(let x=12;x<W;x+=34){ ctx.beginPath(); ctx.moveTo(x, GROUND+16);
+    ctx.quadraticCurveTo(x+5, GROUND+6, x+10, GROUND+16); ctx.stroke(); }
+}
+
+// ============================================================ game state
+let state = 'menu';
+let player, items, parts, floats, spawnT, timeLeft, score, combo, comboT, shake, tGlobal=0, blinkT=0;
+
+function resetRun(){
+  player = {x:W/2, y:GROUND, vx:0, vy:0, w:92, h:76, face:1, walk:0, onGround:true};
+  items = []; parts = []; floats = [];
+  spawnT = .5; timeLeft = RUN_TIME; score = 0; combo = 0; comboT = 0; shake = 0;
+}
+function addFloat(x,y,txt,col){ floats.push({x,y,txt,col,life:1}); }
+function burst(x,y,col,n){
+  for(let i=0;i<(n||12);i++) parts.push({x,y,
+    vx:rand(-190,190), vy:rand(-250,-40), life:rand(.45,.95), col, r:rand(2,5)});
+}
+
+// ============================================================ input
+const keys = {};
+window.addEventListener('keydown', e=>{
+  if(['ArrowLeft','ArrowRight','ArrowUp','Space',' ','a','d','w','A','D','W'].includes(e.key)) e.preventDefault();
+  keys[e.key.toLowerCase()] = true;
+  if((e.key===' '||e.key==='Spacebar') ) keys['space']=true;
+});
+window.addEventListener('keyup', e=>{
+  keys[e.key.toLowerCase()] = false;
+  if((e.key===' '||e.key==='Spacebar')) keys['space']=false;
+});
+const touch = {left:false,right:false,jump:false};
+document.querySelectorAll('.tbtn').forEach(b=>{
+  const k = b.dataset.k;
+  const on  = e=>{ e.preventDefault(); touch[k]=true; };
+  const off = e=>{ e.preventDefault(); touch[k]=false; };
+  b.addEventListener('touchstart',on,{passive:false}); b.addEventListener('touchend',off);
+  b.addEventListener('touchcancel',off);
+  b.addEventListener('mousedown',on); b.addEventListener('mouseup',off); b.addEventListener('mouseleave',off);
+});
+if('ontouchstart' in window) document.getElementById('touch').classList.add('on');
+
+// ============================================================ update
+function update(dt){
+  tGlobal += dt; blinkT += dt;
+  if(state !== 'play') return;
+
+  // timer
+  timeLeft -= dt;
+  if(timeLeft <= 0){ timeLeft = 0; endRun(); return; }
+
+  // movement
+  const L = keys['arrowleft']||keys['a']||touch.left;
+  const R = keys['arrowright']||keys['d']||touch.right;
+  const J = keys['arrowup']||keys['w']||keys['space']||touch.jump;
+  const SPD = 340;
+  player.vx = (R?SPD:0) - (L?SPD:0);
+  if(player.vx !== 0){ player.face = player.vx>0?1:-1; player.walk += dt*11; }
+  else player.walk += dt*2.2;
+
+  if(J && player.onGround){ player.vy = -640; player.onGround = false; beep(520,.11,'square',.08); }
+  player.vy += 1750*dt;
+  player.x = clamp(player.x + player.vx*dt, 48, W-48);
+  player.y += player.vy*dt;
+  if(player.y >= GROUND){ player.y = GROUND; player.vy = 0; player.onGround = true; }
+
+  // spawning (ramps up over the run)
+  const prog = 1 - timeLeft/RUN_TIME;
+  spawnT -= dt;
+  if(spawnT <= 0){
+    spawnT = rand(.34, .72) * (1 - prog*0.42);
+    const r = Math.random();
+    let type = 'wheat';
+    if(r > .93) type = 'yuzu';
+    else if(r > .80) type = 'gold';
+    else if(r > .80 - prog*.22) type = 'chili';
+    items.push({x:rand(46, W-46), y:-30, vy:rand(135, 205) + prog*95, rot:rand(0,6.28), spin:rand(-2.2,2.2), type});
+  }
+
+  // items
+  for(let i=items.length-1;i>=0;i--){
+    const it = items[i];
+    it.y += it.vy*dt; it.rot += it.spin*dt;
+    if(it.y > H+40){ items.splice(i,1); continue; }
+    // collision (circle vs player box)
+    const px = player.x, py = player.y - player.h/2;
+    if(Math.abs(it.x-px) < player.w/2 + 14 && Math.abs(it.y-py) < player.h/2 + 16){
+      items.splice(i,1);
+      if(it.type === 'chili'){
+        combo = 0; comboT = 0; shake = 13;
+        score = Math.max(0, score - 5);
+        addFloat(it.x, it.y, '-5', '#e03b2f'); burst(it.x, it.y, '#e03b2f', 16);
+        beep(150,.22,'sawtooth',.12);
+      } else if(it.type === 'yuzu'){
+        timeLeft = Math.min(RUN_TIME, timeLeft + 5);
+        addFloat(it.x, it.y, t('plus5'), '#2e9e4f'); burst(it.x, it.y, '#f9a825', 14);
+        chord([660,880]);
+      } else {
+        combo++; comboT = 1.5;
+        const base = it.type==='gold' ? 10 : 3;
+        const mult = 1 + Math.min(4, Math.floor(combo/5));
+        const gain = base * mult;
+        score += gain;
+        addFloat(it.x, it.y, '+'+gain, it.type==='gold' ? '#e8a417' : '#7a5320');
+        burst(it.x, it.y, it.type==='gold' ? '#ffd34d' : '#e3b74e', it.type==='gold'?20:11);
+        beep(it.type==='gold' ? 880 : 620 + Math.min(combo,12)*22, .1, 'triangle', .1);
+      }
+    }
+  }
+
+  if(comboT > 0){ comboT -= dt; if(comboT <= 0) combo = 0; }
+  if(shake > 0) shake = Math.max(0, shake - dt*36);
+
+  for(let i=parts.length-1;i>=0;i--){
+    const p = parts[i]; p.life -= dt;
+    if(p.life<=0){ parts.splice(i,1); continue; }
+    p.vy += 900*dt; p.x += p.vx*dt; p.y += p.vy*dt;
+  }
+  for(let i=floats.length-1;i>=0;i--){
+    const f = floats[i]; f.life -= dt*1.5; f.y -= 46*dt;
+    if(f.life<=0) floats.splice(i,1);
+  }
+
+  // HUD
+  document.getElementById('hScore').textContent = score;
+  document.getElementById('hTime').textContent  = Math.ceil(timeLeft);
+  const hc = document.getElementById('hCombo');
+  const mult = 1 + Math.min(4, Math.floor(combo/5));
+  hc.style.opacity = combo >= 2 ? 1 : 0;
+  hc.textContent = t('combo', {c: combo, m: mult});
+}
+
+// ============================================================ render
+function render(){
+  ctx.save();
+  if(shake > 0) ctx.translate(rand(-shake,shake), rand(-shake,shake));
+
+  if(state === 'card'){ drawPostcard(); ctx.restore(); return; }
+
+  drawSky(tGlobal);
+  drawClouds(tGlobal);
+  drawHills();
+  drawGround();
+
+  const blink = (blinkT % 3.4) < 0.14;
+
+  if(state === 'play'){
+    items.forEach(it=>{
+      if(it.type==='chili') drawChili(it.x,it.y,it.rot);
+      else if(it.type==='yuzu') drawYuzu(it.x,it.y,it.rot);
+      else drawWheat(it.x,it.y,it.rot, it.type==='gold');
+    });
+    drawCapy(player.x, player.y, 0.86, player.face, player.walk, blink, {});
+    parts.forEach(p=>{ ctx.globalAlpha = Math.max(0,p.life); ctx.fillStyle=p.col;
+      ell(p.x,p.y,p.r,p.r); ctx.fill(); });
+    ctx.globalAlpha = 1;
+    floats.forEach(f=>{ ctx.globalAlpha = clamp(f.life,0,1); ctx.fillStyle=f.col;
+      ctx.font='bold 26px system-ui,sans-serif'; ctx.textAlign='center';
+      ctx.strokeStyle='rgba(255,255,255,.9)'; ctx.lineWidth=4;
+      ctx.strokeText(f.txt,f.x,f.y); ctx.fillText(f.txt,f.x,f.y); });
+    ctx.globalAlpha = 1;
+  } else if(state === 'travel'){
+    drawCapy(W/2 - 92, GROUND, .9, 1, tGlobal*1.6, blink, {yuzu:true});
+    drawCat(W/2 + 78, GROUND, .95, -1, blink);
+    ctx.fillStyle='rgba(255,120,150,.9)';
+    for(let i=0;i<3;i++){
+      const t = (tGlobal*.6 + i*.33) % 1;
+      const hx = W/2 - 6 + Math.sin(t*7 + i)*16, hy = GROUND - 130 - t*66;
+      ctx.globalAlpha = 1 - t;
+      ctx.save(); ctx.translate(hx,hy); ctx.scale(.9+t*.5,.9+t*.5);
+      ctx.beginPath(); ctx.moveTo(0,5); ctx.bezierCurveTo(-11,-5,-6,-14,0,-8);
+      ctx.bezierCurveTo(6,-14,11,-5,0,5); ctx.fill(); ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+  } else {
+    drawCapy(W/2, GROUND, 1.05, 1, tGlobal*1.5, blink, {yuzu:true});
+  }
+  ctx.restore();
+}
+
+// ============================================================ destinations
+const COUNTRIES = [
+  {id:'jp', zh:'日本',   en:'Japan',       cost:100, cols:['#fff','#bc002d','#fff'],
+   note:'和猫女友泡温泉，头顶一颗柚子，这才是水豚的终极浪漫。',
+   noteEn:'Hot springs with your cat girlfriend and a yuzu on your head — peak capybara romance.',
+   scene:(t)=>{ drawSky(t,'dusk');
+     ctx.fillStyle='#d9e5ee'; ctx.beginPath(); ctx.moveTo(W/2-210,GROUND-30);
+     ctx.lineTo(W/2-60,GROUND-235); ctx.lineTo(W/2+95,GROUND-30); ctx.closePath(); ctx.fill();
+     ctx.fillStyle='#fff'; ctx.beginPath(); ctx.moveTo(W/2-96,GROUND-178);
+     ctx.lineTo(W/2-60,GROUND-235); ctx.lineTo(W/2-22,GROUND-178);
+     ctx.quadraticCurveTo(W/2-60,GROUND-198,W/2-96,GROUND-178); ctx.fill();
+     ctx.fillStyle='#7fb98f'; ctx.fillRect(0,GROUND-30,W,H-GROUND+30);
+     ctx.fillStyle='#e35d6a';
+     ctx.fillRect(150,GROUND-190,15,165); ctx.fillRect(255,GROUND-190,15,165);
+     ctx.fillRect(128,GROUND-200,164,15); ctx.fillRect(138,GROUND-172,144,11);
+     ctx.fillStyle='rgba(160,215,240,.75)'; ell(W/2+180,GROUND+6,150,34); ctx.fill();
+     for(let i=0;i<26;i++){ const x=(i*97 + Math.sin(t+i)*40)%W, y=(i*61 + t*26)%(GROUND-40);
+       ctx.fillStyle='rgba(255,183,197,.9)'; ell(x,y,7,5,i); ctx.fill(); } }},
+
+  {id:'eg', zh:'埃及',   en:'Egypt',       cost:130, cols:['#ce1126','#fff','#000'],
+   note:'沙漠日落下的金字塔，水豚在骆驼旁边打了个哈欠。',
+   noteEn:'Pyramids at desert sunset. The capybara yawns beside a camel.',
+   scene:(t)=>{ const g=ctx.createLinearGradient(0,0,0,H);
+     g.addColorStop(0,'#f7b26a'); g.addColorStop(.6,'#f6d79f'); g.addColorStop(1,'#e9c98f');
+     ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+     ctx.fillStyle='#fceabb'; ell(W/2+230,150,54,54); ctx.fill();
+     [[300,250],[520,190],[690,140]].forEach(p=>{
+       ctx.fillStyle='#d9a441'; ctx.beginPath(); ctx.moveTo(p[0]-p[1],GROUND);
+       ctx.lineTo(p[0],GROUND-p[1]*1.35); ctx.lineTo(p[0]+p[1],GROUND); ctx.fill();
+       ctx.fillStyle='rgba(255,255,255,.16)'; ctx.beginPath(); ctx.moveTo(p[0],GROUND-p[1]*1.35);
+       ctx.lineTo(p[0]+p[1],GROUND); ctx.lineTo(p[0],GROUND); ctx.fill(); });
+     ctx.fillStyle='#e3c489'; ctx.fillRect(0,GROUND,W,H-GROUND); }},
+
+  {id:'it', zh:'意大利', en:'Italy',       cost:150, cols:['#009246','#fff','#ce2b37'],
+   note:'一人一个冰淇淋，在斗兽场旁边慢慢地散步。',
+   noteEn:'One gelato each, and a slow stroll past the Colosseum.',
+   scene:(t)=>{ drawSky(t);
+     ctx.fillStyle='#d9c9a3'; rr(W/2-215,GROUND-215,430,215,14); ctx.fill();
+     for(let r=0;r<3;r++) for(let c=0;c<8;c++){
+       ctx.fillStyle='#a8946f';
+       rr(W/2-198 + c*51, GROUND-200 + r*68, 34, 50, 16); ctx.fill(); }
+     ctx.fillStyle='#8ec06a'; ctx.fillRect(0,GROUND,W,H-GROUND);
+     ctx.fillStyle='#f5deb3'; ell(120,GROUND-40,26,26); ctx.fill(); }},
+
+  {id:'nz', zh:'新西兰', en:'New Zealand', cost:180, cols:['#00247d','#fff','#cc142b'],
+   note:'翠绿的山丘、成群的绵羊，还有一整片安静的天空。',
+   noteEn:'Emerald hills, flocks of sheep, and a very quiet sky.',
+   scene:(t)=>{ drawSky(t);
+     ctx.fillStyle='#6fbf63'; ctx.beginPath(); ctx.moveTo(0,GROUND-90);
+     for(let x=0;x<=W;x+=30) ctx.lineTo(x, GROUND-90 - Math.sin(x*.008)*52);
+     ctx.lineTo(W,H); ctx.lineTo(0,H); ctx.fill();
+     ctx.fillStyle='#57a94d'; ctx.beginPath(); ctx.moveTo(0,GROUND-20);
+     for(let x=0;x<=W;x+=30) ctx.lineTo(x, GROUND-20 - Math.sin(x*.013+1)*30);
+     ctx.lineTo(W,H); ctx.lineTo(0,H); ctx.fill();
+     for(let i=0;i<6;i++){ const x=110+i*140, y=GROUND-34+Math.sin(i*2)*16;
+       ctx.fillStyle='#fdfdfd'; ell(x,y,20,15); ctx.fill();
+       ctx.fillStyle='#37312c'; ell(x+18,y-6,8,7); ctx.fill(); } }},
+
+  {id:'is', zh:'冰岛',   en:'Iceland',     cost:200, cols:['#02529c','#fff','#dc1e35'],
+   note:'在极光下依偎着，水豚说这比温泉还暖。',
+   noteEn:'Snuggling under the aurora. The capybara says it beats a hot spring.',
+   scene:(t)=>{ drawSky(t,'night');
+     for(let i=0;i<70;i++){ const x=(i*137)%W, y=(i*79)%(GROUND-120);
+       ctx.globalAlpha=.35+.65*Math.abs(Math.sin(t*1.4+i)); ctx.fillStyle='#fff';
+       ell(x,y,1.6,1.6); ctx.fill(); }
+     ctx.globalAlpha=1;
+     for(let b=0;b<4;b++){ const g=ctx.createLinearGradient(0,60,0,300);
+       g.addColorStop(0,'rgba(70,255,180,0)');
+       g.addColorStop(.5,'rgba(70,255,180,'+(0.2+0.09*b)+')');
+       g.addColorStop(1,'rgba(120,110,255,0)');
+       ctx.fillStyle=g; ctx.beginPath();
+       for(let x=0;x<=W;x+=18) ctx.lineTo(x, 90 + Math.sin(x*.011 + t*.7 + b)*40 + b*17);
+       for(let x=W;x>=0;x-=18) ctx.lineTo(x, 250 + Math.sin(x*.009 + t*.55 + b)*32 + b*17);
+       ctx.fill(); }
+     ctx.fillStyle='#2c3e57'; ctx.beginPath(); ctx.moveTo(0,GROUND);
+     ctx.lineTo(190,GROUND-190); ctx.lineTo(360,GROUND); ctx.fill();
+     ctx.beginPath(); ctx.moveTo(430,GROUND); ctx.lineTo(640,GROUND-230); ctx.lineTo(880,GROUND); ctx.fill();
+     ctx.fillStyle='#e9f2fb'; ctx.fillRect(0,GROUND,W,H-GROUND); }},
+
+  {id:'br', zh:'巴西',   en:'Brazil',      cost:250, cols:['#009b3a','#fedf00','#002776'],
+   note:'水豚的故乡！亚马逊河边，所有动物都是好朋友。终极旅行 🏆',
+   noteEn:"The capybara's homeland! On the Amazon every animal is a friend. The ultimate trip 🏆",
+   scene:(t)=>{ drawSky(t);
+     ctx.fillStyle='#2e7d32';
+     for(let i=0;i<9;i++){ const x=i*118+30;
+       ctx.fillRect(x,GROUND-150,13,150);
+       for(let l=0;l<5;l++){ ctx.save(); ctx.translate(x+6,GROUND-150);
+         ctx.rotate(-1.2 + l*.6 + Math.sin(t+i)*.05);
+         ctx.fillStyle='#43a047'; ell(0,-26,13,40); ctx.fill(); ctx.restore(); } }
+     ctx.fillStyle='#3f9c6d'; ctx.fillRect(0,GROUND,W,H-GROUND);
+     ctx.fillStyle='#4fa8c9'; ell(W/2,GROUND+42,W*.62,44); ctx.fill();
+     ctx.fillStyle='rgba(255,255,255,.3)';
+     for(let i=0;i<7;i++) { ell(120+i*120, GROUND+30+Math.sin(t*2+i)*4, 26, 4); ctx.fill(); } }},
+];
+
+let currentCard = null, lastScore = 0, lastNewBest = false, lastCost = 0;
+function drawPostcard(){
+  const c = currentCard; if(!c) return;
+  c.scene(tGlobal);
+  const blink = (blinkT % 3.4) < 0.14;
+  drawCapy(W/2 - 88, GROUND, .84, 1, tGlobal*1.4, blink, {yuzu:c.id==='jp'});
+  drawCat (W/2 + 72, GROUND, .88, -1, blink);
+  ctx.fillStyle='rgba(255,120,150,.85)';
+  for(let i=0;i<2;i++){ const t=(tGlobal*.5+i*.5)%1;
+    ctx.globalAlpha = 1-t;
+    ctx.save(); ctx.translate(W/2-8+Math.sin(t*6+i)*14, GROUND-125-t*54); ctx.scale(1+t*.4,1+t*.4);
+    ctx.beginPath(); ctx.moveTo(0,5); ctx.bezierCurveTo(-11,-5,-6,-14,0,-8);
+    ctx.bezierCurveTo(6,-14,11,-5,0,5); ctx.fill(); ctx.restore(); }
+  ctx.globalAlpha=1;
+}
+
+// ============================================================ UI flow
+const layers = {menu:'lMenu', over:'lOver', travel:'lTravel', card:'lCard'};
+function show(which){
+  Object.values(layers).forEach(id=> document.getElementById(id).classList.remove('on'));
+  document.getElementById('hud').classList.toggle('on', which==='play');
+  if(layers[which]) document.getElementById(layers[which]).classList.add('on');
+  state = which;
+}
+function refreshMenu(){
+  $('mTitle').innerHTML = t('title');
+  $('mIntro').innerHTML = t('intro', {n: UNLOCK});
+  $('mTags').innerHTML  = L[lang].tags.map(x=>'<span class="tag">'+x+'</span>').join('');
+  $('mCtrl').innerHTML  = t('ctrl');
+  $('mStats').innerHTML = t('stats', {bank: bank, best: best});
+  $('bStart').textContent = t('start');
+  $('hLabel').textContent = t('hudScore');
+  $('bRetry').textContent = t('retry');
+  $('bHome').textContent  = t('home');
+  $('bBack').textContent  = t('back');
+  $('bCardBack').textContent = t('cardBack');
+  $('tTitle').textContent = t('travelTitle');
+  $('bToTravel').textContent = t('toTravel');
+  $('mute').title = t('sound');
+  const locked = bank < UNLOCK;
+  $('bTravelMenu').disabled = locked;
+  $('bTravelMenu').textContent = locked ? t('travelLocked', {n: UNLOCK - bank}) : t('travelBtn');
+}
+function applyLang(){
+  document.documentElement.lang = (lang === 'zh' ? 'zh-CN' : 'en');
+  $('lang').textContent = (lang === 'zh' ? 'EN' : '中文');
+  refreshMenu();
+  if(state === 'over')   endRun(true);
+  if(state === 'travel') openTravel();
+  if(state === 'card' && currentCard) showCard(currentCard, true);
+}
+$('lang').onclick = ()=>{
+  lang = (lang === 'zh' ? 'en' : 'zh');
+  save('capy_lang', lang);
+  applyLang();
+};
+function startRun(){ resetRun(); show('play'); beep(700,.12,'triangle',.1); }
+function endRun(redraw){
+  if(!redraw){
+    lastNewBest = score > best;
+    bank += score; save(SK.bank, bank);
+    if(lastNewBest){ best = score; save(SK.best, best); }
+    lastScore = score;
+  }
+  const unlocked = bank >= UNLOCK;
+  $('oScoreLine').innerHTML  = t('overScore', {n: lastScore});
+  $('oBankLine').innerHTML   = t('overBank',  {n: bank});
+  $('oBestMsg').textContent  = lastNewBest ? t('newBest') : '';
+  $('oTitle').textContent    = unlocked ? t('overTitleWin') : t('overTitle');
+  $('oHint').textContent     = unlocked ? t('hintWin') : t('hintNeed', {n: UNLOCK - bank});
+  $('bToTravel').disabled    = !unlocked;
+  $('bRetry').textContent    = t('retry');
+  $('bHome').textContent     = t('home');
+  $('bToTravel').textContent = t('toTravel');
+  show('over');
+  if(!redraw) chord(unlocked ? [523,659,784,1046] : [440,330]);
+}
+function openTravel(){
+  $('tTitle').textContent = t('travelTitle');
+  $('tBank').textContent  = t('bankLine', {n: bank});
+  $('bBack').textContent  = t('back');
+  const grid = $('tGrid'); grid.innerHTML = '';
+  COUNTRIES.forEach(c=>{
+    const afford = bank >= c.cost;
+    const been = trips.indexOf(c.id) >= 0;
+    const d = document.createElement('div');
+    d.className = 'card' + (afford ? '' : ' locked');
+    d.innerHTML =
+      '<div class="flag">' + c.cols.map(x=>'<i style="background:'+x+'"></i>').join('') + '</div>' +
+      '<div class="cname">' + (lang==='zh' ? c.zh : c.en) + '</div>' +
+      '<div class="cen">'   + (lang==='zh' ? c.en : c.zh) + '</div>' +
+      '<div class="cost">🌾 ' + c.cost + (afford ? '' : t('shortBy', {n: c.cost - bank})) + '</div>' +
+      (been ? '<div class="stamp">🎫</div>' : '');
+    if(afford) d.onclick = ()=> travelTo(c);
+    grid.appendChild(d);
+  });
+  show('travel');
+}
+function showCard(c){
+  currentCard = c;
+  $('pTitle').textContent = (lang==='zh' ? c.zh + ' · ' + c.en : c.en + ' · ' + c.zh);
+  $('pText').innerHTML = (lang==='zh' ? c.note : c.noteEn) +
+    '<br><br><span style="color:#c07a1e">' + t('spent', {c: lastCost, b: bank}) + '</span>';
+  $('bCardBack').textContent = t('cardBack');
+  show('card');
+}
+function travelTo(c){
+  bank -= c.cost; save(SK.bank, bank);
+  if(trips.indexOf(c.id) < 0){ trips.push(c.id); save(SK.trips, trips); }
+  lastCost = c.cost;
+  showCard(c);
+  chord([523,659,784,1046,1319]);
+}
+
+document.getElementById('bStart').onclick      = startRun;
+document.getElementById('bRetry').onclick      = startRun;
+document.getElementById('bHome').onclick       = ()=>{ refreshMenu(); show('menu'); };
+document.getElementById('bTravelMenu').onclick = openTravel;
+document.getElementById('bToTravel').onclick   = openTravel;
+document.getElementById('bBack').onclick       = ()=>{ refreshMenu(); show('menu'); };
+document.getElementById('bCardBack').onclick   = openTravel;
+
+// ============================================================ loop
+let last = performance.now();
+function frame(now){
+  let dt = (now - last) / 1000; last = now;
+  if(dt > .05) dt = .05;
+  update(dt);
+  render();
+  requestAnimationFrame(frame);
+}
+fit(); resetRun(); applyLang();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
